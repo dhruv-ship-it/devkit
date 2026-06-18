@@ -1,0 +1,95 @@
+arazzo: 1.0.1
+info:
+  title: Energy Data Exchange — UC1 (AMI Meter Data)
+  version: 2.0.0
+  description: >
+    Minimal Beckn 2.0 workflow for AMI meter data exchange using DatasetItem
+    (INLINE or DOWNLOAD delivery). Covers the value-adding steps only:
+    publish, discover, confirm, and data delivery via on_status.
+
+    Run (from uc1-meter-data/workflows/):
+      docker compose up -d          # in install/
+      ./run-arazzo.sh               # publish → discover
+      ./run-arazzo.sh -w confirm-through-delivery -v
+
+    Override server URLs:
+      -S beckn-bap-caller=http://localhost:8081/bap/caller \
+      -S beckn-bpp-caller=http://localhost:8082/bpp/caller
+
+sourceDescriptions:
+  - name: beckn-bap-caller
+    type: openapi
+    url: https://raw.githubusercontent.com/beckn/protocol-specifications-v2/refs/tags/core-v2.0.0-lts/api/v2.0.0/beckn.yaml
+    x-serverUrl: http://localhost:8081/bap/caller
+
+  - name: beckn-bpp-caller
+    type: openapi
+    url: https://raw.githubusercontent.com/beckn/protocol-specifications-v2/refs/tags/core-v2.0.0-lts/api/v2.0.0/beckn.yaml
+    x-serverUrl: http://localhost:8082/bpp/caller
+
+workflows:
+  - workflowId: publish-catalog
+    summary: AMISP publishes AMI meter data catalog
+    steps:
+      - stepId: publish-catalog
+        operationId: beckn-bpp-caller.catalogPublish
+        requestBody:
+          contentType: application/json
+          payload:
+            $ref: "../examples/publish-catalog.json"
+
+  - workflowId: discover
+    summary: Discom discovers available AMI meter datasets
+    steps:
+      - stepId: discover
+        operationId: beckn-bap-caller.discover
+        requestBody:
+          contentType: application/json
+          payload:
+            $ref: "../examples/discover-request.json"
+
+  - workflowId: confirm-through-delivery
+    summary: Discom confirms contract and receives AMI meter data
+    steps:
+      - stepId: confirm
+        description: BAP confirms contract with payment settlement
+        operationId: beckn-bap-caller.confirm
+        requestBody:
+          contentType: application/json
+          payload:
+            $ref: "../examples/confirm-request.json"
+
+      - stepId: on-confirm
+        description: BPP acknowledges and begins dataset preparation
+        operationId: beckn-bpp-caller.onConfirm
+        requestBody:
+          contentType: application/json
+          payload:
+            $ref: "../examples/on-confirm-response.json"
+
+      - stepId: status
+        description: BAP polls for delivery readiness
+        operationId: beckn-bap-caller.status
+        requestBody:
+          contentType: application/json
+          payload:
+            $ref: "../examples/status-request.json"
+
+      - stepId: on-status-ready-url
+        description: BPP delivers data via signed download URL
+        operationId: beckn-bpp-caller.onStatus
+        requestBody:
+          contentType: application/json
+          payload:
+            $ref: "../examples/on-status-response-ready-url.json"
+
+      - stepId: on-status-ready-inline
+        description: >
+          Alternative: BPP delivers AMI data inline via dataPayload
+          (IES MeterData v0.6 profile array — CustomerProfile + IntervalProfile
+          per meter — embedded in on_status performanceAttributes).
+        operationId: beckn-bpp-caller.onStatus
+        requestBody:
+          contentType: application/json
+          payload:
+            $ref: "../examples/on-status-response-ready-inline.json"
